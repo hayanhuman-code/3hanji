@@ -217,14 +217,24 @@ export function setTrack(next: Track | null, who?: FactionId): void {
   if (next === track && !changedFaction) return;
 
   if (who !== undefined) faction = who;
-  track = next;
 
   if (!next) {
     stop();
     return;
   }
+
   const ctx = audioContext();
+  /*
+   * 아직 소리가 깨지 않았다 — 첫 손짓 전이다.
+   *
+   * 여기서 track 을 적어 두면 안 된다. 적어 두면 깨어난 뒤 같은 판을 다시 걸
+   * 때 맨 위의 `next === track` 조기 반환에 걸려 예약기가 영영 안 돈다.
+   * 시작 화면 배경음이 그래서 첫 로딩에서만 무음이었다(지도를 거쳐 돌아오면
+   * 판이 바뀌므로 울렸다). 적지 않고 물러나면 다음 호출이 제대로 건다.
+   */
   if (!ctx) return;
+
+  track = next;
 
   // 판이 바뀌면 악구도 새로 시작한다. 진행 중이던 음은 제 길이만큼 울리고 끝난다.
   nextPhrase(ctx.currentTime + 0.25);

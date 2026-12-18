@@ -11,7 +11,7 @@
  *    않아야 하는 버튼은 `data-sfx="off"` 를 단다 — 예외가 표에 적히는 셈이다.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { play, setTrack, unlock, getSettings, onSettings } from './audio';
 import { useGame } from './store';
 
@@ -20,9 +20,21 @@ export function AudioBoot() {
   const field = useGame((s) => s.field);
   const state = useGame((s) => s.state);
 
+  /*
+   * 소리가 깨어났는가. 아래 ③ 의 의존성으로 쓴다.
+   *
+   * 첫 손짓 전에는 AudioContext 가 없어서 배경음을 걸 수 없다. 그때 거른
+   * 요청을 깨어난 뒤 한 번 더 보내야 하는데, 화면이 그대로면 ③ 이 다시
+   * 돌 이유가 없다. 그래서 「깨어났다」를 상태로 들고 의존성에 넣는다.
+   */
+  const [awake, setAwake] = useState(false);
+
   // ① 첫 손짓에서 깨운다. 한 번이면 되므로 곧바로 뗀다.
   useEffect(() => {
-    const wake = () => unlock();
+    const wake = () => {
+      unlock();
+      setAwake(true);
+    };
     const opts = { once: true, capture: true } as const;
     document.addEventListener('pointerdown', wake, opts);
     document.addEventListener('keydown', wake, opts);
@@ -60,7 +72,7 @@ export function AudioBoot() {
     if (screen === 'field' || field) setTrack('battle', who);
     else if (screen === 'game') setTrack('map', who);
     else setTrack('title', who);
-  }, [screen, field, state?.playerFaction]);
+  }, [screen, field, state?.playerFaction, awake]);
 
   // 설정에서 배경음을 다시 켜면 그 자리에서 이어져야 한다.
   useEffect(

@@ -59,6 +59,17 @@ const DEV_LABEL: Record<DevKey, [mark: string, name: string]> = {
   barracks: ['營', '병영'],
 };
 
+/**
+ * 명령 갈래 — 뜻으로 묶는다.
+ * 내정은 나라를 살찌우는 일, 군사는 싸울 준비다. 성곽·병영은 건물이되
+ * 전쟁 준비이므로 군사에 둔다.
+ */
+const CMD_GROUPS = [
+  { id: 'domestic' as const, mark: '內', name: '내정' },
+  { id: 'military' as const, mark: '軍', name: '군사' },
+];
+type CmdGroup = (typeof CMD_GROUPS)[number]['id'];
+
 /** 거점 지형 */
 const TERRAIN_LABEL: Record<string, [string, string]> = {
   plain: ['平', '평야'],
@@ -188,6 +199,8 @@ export function CastlePanel({ state, onMarch }: { state: GameState; onMarch: () 
   const issue = useGame((s) => s.issue);
   const [officer, setOfficer] = useState<string | null>(null);
   const [conscript, setConscript] = useState(false);
+  /** 지금 펼쳐 둔 명령 갈래. 거점을 옮겨 다녀도 보던 갈래가 유지된다. */
+  const [cmdGroup, setCmdGroup] = useState<CmdGroup>('domestic');
   const [unitType, setUnitType] = useState<string>('');
   const [amount, setAmount] = useState(3000);
 
@@ -335,67 +348,118 @@ export function CastlePanel({ state, onMarch }: { state: GameState; onMarch: () 
           </div>
 
           <hr className="sep" />
-          <div className="cmd-grid">
-            {(['agri', 'commerce', 'wall', 'barracks'] as DevKey[]).map((k) => (
+          {/*
+           * 명령은 두 단계로 연다 (기획서 §4 ②).
+           *
+           * 아홉 개를 평평하게 깔아 두었더니 전부 같은 무게로 보였다 — 무엇부터
+           * 눌러야 하는지가 화면에 없었다. 폰에서는 아홉 개가 세 줄을 먹어 시트의
+           * 절반이 버튼이었다. 뜻으로 묶으면 한 번에 보이는 것이 넷뿐이고,
+           * **무엇을 하려는 턴인가**를 먼저 고르게 된다.
+           *
+           * 나누는 기준은 「나라를 살찌우는 일」과 「싸울 준비」다.
+           * 성곽·병영은 건물이지만 전쟁 준비이므로 군사에 둔다.
+           */}
+          <div className="cmd-tabs" role="tablist" aria-label="명령 갈래">
+            {CMD_GROUPS.map((g) => (
               <button
-                key={k}
-                className="btn small"
-                disabled={!active}
-                onClick={() =>
-                  active &&
-                  run({ kind: 'develop', faction, officer: active, castle: selected, target: k })
-                }
+                key={g.id}
+                role="tab"
+                aria-selected={cmdGroup === g.id}
+                className={cmdGroup === g.id ? 'on' : ''}
+                onClick={() => setCmdGroup(g.id)}
               >
-                {DEV_LABEL[k]} 개발
+                <i className="mark">{g.mark}</i>
+                {g.name}
               </button>
             ))}
-            <button
-              className="btn small"
-              disabled={!active}
-              onClick={() => active && run({ kind: 'train', faction, officer: active, castle: selected })}
-            >
-              훈련
-            </button>
-            <button
-              className="btn small"
-              disabled={!active}
-              onClick={() => active && run({ kind: 'patrol', faction, officer: active, castle: selected })}
-            >
-              순찰
-            </button>
-            <button
-              className="btn small"
-              disabled={!active}
-              onClick={() => active && run({ kind: 'search', faction, officer: active, castle: selected })}
-            >
-              탐색
-            </button>
-            <button
-              className="btn small"
-              disabled={!active}
-              onClick={() =>
-                active &&
-                run({
-                  kind: 'stockpile',
-                  faction,
-                  officer: active,
-                  castle: selected,
-                  grain: Math.min(3000, state.factions[faction].resources.grain),
-                })
-              }
-            >
-              병량 비축
-            </button>
-            <button
-              className="btn small"
-              disabled={!active}
-              onClick={() => {
-                setConscript((v) => !v);
-                if (!unitType) setUnitType(units[0]?.id ?? 'infantry');
-              }}
-            >
-              징병
-            </button>
+          </div>
+          <div className="cmd-grid">
+            {cmdGroup === 'domestic' ? (
+              <>
+                {(['agri', 'commerce'] as DevKey[]).map((k) => (
+                  <button
+                    key={k}
+                    className="btn small"
+                    disabled={!active}
+                    onClick={() =>
+                      active &&
+                      run({ kind: 'develop', faction, officer: active, castle: selected, target: k })
+                    }
+                  >
+                    {DEV_LABEL[k]} 개발
+                  </button>
+                ))}
+                <button
+                  className="btn small"
+                  disabled={!active}
+                  onClick={() =>
+                    active && run({ kind: 'patrol', faction, officer: active, castle: selected })
+                  }
+                >
+                  순찰
+                </button>
+                <button
+                  className="btn small"
+                  disabled={!active}
+                  onClick={() =>
+                    active && run({ kind: 'search', faction, officer: active, castle: selected })
+                  }
+                >
+                  탐색
+                </button>
+              </>
+            ) : (
+              <>
+                {(['wall', 'barracks'] as DevKey[]).map((k) => (
+                  <button
+                    key={k}
+                    className="btn small"
+                    disabled={!active}
+                    onClick={() =>
+                      active &&
+                      run({ kind: 'develop', faction, officer: active, castle: selected, target: k })
+                    }
+                  >
+                    {DEV_LABEL[k]} 개발
+                  </button>
+                ))}
+                <button
+                  className="btn small"
+                  disabled={!active}
+                  onClick={() =>
+                    active && run({ kind: 'train', faction, officer: active, castle: selected })
+                  }
+                >
+                  훈련
+                </button>
+                <button
+                  className="btn small"
+                  disabled={!active}
+                  onClick={() =>
+                    active &&
+                    run({
+                      kind: 'stockpile',
+                      faction,
+                      officer: active,
+                      castle: selected,
+                      grain: Math.min(3000, state.factions[faction].resources.grain),
+                    })
+                  }
+                >
+                  병량 비축
+                </button>
+                <button
+                  className={`btn small${conscript ? ' on' : ''}`}
+                  disabled={!active}
+                  onClick={() => {
+                    setConscript((v) => !v);
+                    if (!unitType) setUnitType(units[0]?.id ?? 'infantry');
+                  }}
+                >
+                  징병
+                </button>
+              </>
+            )}
           </div>
 
           {conscript && active && (

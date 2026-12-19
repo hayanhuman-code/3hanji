@@ -106,6 +106,25 @@ export function StrategyMap({
   }, [selected, ensureVisible]);
 
   /*
+   * 가려진 높이가 확정되면 고른 거점을 다시 당긴다.
+   *
+   * 첫 중앙 맞춤은 시트가 제 높이를 알려 주기 **전**에 돈다. 그래서 inset 0 으로
+   * 계산되고, 성은 스테이지 한가운데(= 잠시 뒤 시트가 덮을 자리)에 앉는다.
+   * 폰 390×844 에서 실측: 한성이 y=505, 시트는 y=464 부터 — 정보를 보고 있는
+   * 성이 정작 지도에서는 안 보였다.
+   *
+   * GameScreen 은 **스냅이 확정될 때만** 높이를 알려 주므로(끄는 도중에는 안 바뀐다)
+   * 이 효과가 시트를 끄는 손과 싸우지 않는다. 시트를 올려 성을 덮어도 다시 밀어 준다.
+   */
+  useEffect(() => {
+    if (!homed.current || !selected) return;
+    const def = castleDef(selected);
+    ensureVisible(def.position.x, def.position.y);
+    // selected 는 위 효과가 이미 본다. 여기서는 가려진 높이의 변화만 좇는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetInset]);
+
+  /*
    * 전체 보기로 돌아가기.
    *
    * 폰에서는 시트가 먼저 접혀야 가려진 높이가 줄고, 그래야 fit 이 「보이는 띠」를

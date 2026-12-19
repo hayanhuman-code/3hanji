@@ -82,7 +82,40 @@ function snapHeights(vh: number): [number, number, number] {
 /** MapStage 와 같은 임계값. 누른 것인지 끈 것인지 가른다. */
 const DRAG_THRESHOLD = 3;
 
-let topZ = 20;
+/*
+ * 창의 쌓임 순서.
+ *
+ * 전에는 누를 때마다 `++topZ` 로 **끝없이** 올라갔다. 모달 덮개는 40, 안내는 60 에
+ * 고정이므로, 창을 스무 번쯤 만지면 창이 모달 위로 올라선다. 폰에서는 시트를
+ * 끌고 탭을 누르는 것이 전부 pointerdown 이라 금방 거기 닿았고, 그러면
+ * **결산 모달의 「다음 계절로」를 눌러도 시트가 먼저 받아** 턴을 못 넘겼다.
+ *
+ * 그래서 창은 20~38 의 띠 안에서만 논다. 천장에 닿으면 지금 순서를 지킨 채
+ * 바닥부터 다시 매긴다 — 창은 많아야 둘셋이라 값싸다.
+ */
+const WIN_Z_MIN = 20;
+const WIN_Z_MAX = 38;
+let topZ = WIN_Z_MIN;
+
+interface ZEntry {
+  z: number;
+  apply: (z: number) => void;
+}
+/** 살아 있는 창들. 번호를 다시 매길 때 본다. */
+const zStack = new Set<ZEntry>();
+
+function raise(entry: ZEntry): void {
+  if (topZ >= WIN_Z_MAX) {
+    const sorted = [...zStack].sort((a, b) => a.z - b.z);
+    topZ = WIN_Z_MIN;
+    for (const e of sorted) {
+      e.z = ++topZ;
+      e.apply(e.z);
+    }
+  }
+  entry.z = ++topZ;
+  entry.apply(entry.z);
+}
 
 function loadJson<T>(key: string): Record<string, T> {
   try {
@@ -147,10 +180,21 @@ export function Window({
   /** 끄는 동안의 실시간 높이. 손을 떼면 null 로 돌아가고 스냅이 맡는다. */
   const [dragH, setDragH] = useState<number | null>(null);
   const [vh, setVh] = useState(() => (typeof window === 'undefined' ? 800 : window.innerHeight));
-  const [z, setZ] = useState(() => ++topZ);
+  const [z, setZ] = useState(() => Math.min(++topZ, WIN_Z_MAX));
   const ref = useRef<HTMLDivElement | null>(null);
 
-  const toFront = useCallback(() => setZ(++topZ), []);
+  // 이 창의 자리. 번호를 다시 매길 때 바깥에서 고쳐 쓴다.
+  const zEntry = useRef<ZEntry>({ z, apply: setZ });
+  zEntry.current.z = z;
+  useEffect(() => {
+    const entry = zEntry.current;
+    zStack.add(entry);
+    return () => {
+      zStack.delete(entry);
+    };
+  }, []);
+
+  const toFront = useCallback(() => raise(zEntry.current), []);
 
   /* --- 데스크톱: 머리를 잡고 끌어 옮긴다 --- */
   const onHeadPointerDown = useCallback(

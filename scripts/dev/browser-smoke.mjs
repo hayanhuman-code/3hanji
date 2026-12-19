@@ -154,12 +154,25 @@ const box = await stage.boundingBox();
  * 통째로 죽는다. 한 방향만 재면 안 잡힌다.
  */
 if (PHONE) {
+  /*
+   * 각 방향을 재기 전에 **반대로 먼저 물러선다.**
+   *
+   * 그냥 네 방향을 이어서 재면 가장자리에 붙은 채로 묻게 된다. 실측: 바로 위
+   * 끌기(-140,-90)가 이미 좌·상 한계까지 밀어 놓아 ← 와 ↑ 가 「안 움직인다」로
+   * 나왔다. 지도 끝에 닿아 못 가는 것은 정상인데 검사가 그것을 버그로 셌다.
+   *
+   * 물러섰다가 되돌아오는 방식이면 「이 방향으로 갈 여지가 있을 때 실제로 가는가」
+   * 를 묻게 된다 — 이 검사가 원래 잡으려던 것(가려진 높이를 잘못 세어 한 방향이
+   * 통째로 죽는 것)은 여전히 걸린다. 그때는 여지가 있어도 못 가기 때문이다.
+   */
   const dead = [];
+  const cx = box.x + box.width / 2;
+  const cy = box.y + 180;
   for (const [name, dx, dy] of [['←', -110, 0], ['→', 110, 0], ['↑', 0, -110], ['↓', 0, 110]]) {
+    await touchDrag(cx, cy, -dx * 1.3, -dy * 1.3); // 가장자리에서 떨어진다
     const t0 = await worldTf();
-    await touchDrag(box.x + box.width / 2, box.y + 180, dx, dy);
+    await touchDrag(cx, cy, dx, dy);
     if ((await worldTf()) === t0) dead.push(name);
-    else await touchDrag(box.x + box.width / 2, box.y + 180, -dx, -dy); // 되돌려 다음 방향에 영향 없게
   }
   if (dead.length) throw new Error('손가락으로 밀리지 않는 방향: ' + dead.join(' '));
   console.log('터치 팬: 네 방향 모두 ✅');

@@ -22,6 +22,18 @@ interface Props {
 
 /** 이만큼 움직이면 클릭이 아니라 끌기로 본다 (px) */
 const DRAG_THRESHOLD = 3;
+/**
+ * 손가락으로 짚을 때 이 반경 안의 거점까지 집어 준다 (px).
+ *
+ * 76 거점 판은 폰에서 **겹친다.** 390×844 에서 실측하니 기본 배율(31%)에서
+ * 거점 사이 간격의 중앙값이 12px 이고, 서로 손가락 크기(44px) 안에 들어온 쌍이
+ * 379쌍이었다. 가장 가까운 쌍은 2.8px 이다.
+ *
+ * 배율로는 못 푼다 — 중앙값을 44px 로 벌리려면 3.7배를 당겨야 하고, 그러면
+ * 「지금 어디인가」가 사라진다. 그래서 **짚은 자리에서 가장 가까운 거점**을
+ * 고른다. 어느 것이 위에 그려졌는지가 아니라 거리로 정해지므로 예측이 선다.
+ */
+const TOUCH_PICK_RADIUS = 26;
 const WHEEL_STEP = 1.16;
 const KEY_PAN = 60;
 
@@ -51,9 +63,42 @@ export function MapStage({ api, onSelect, children }: Props) {
       return [e.clientX - r.left, e.clientY - r.top];
     };
 
+    /**
+     * 짚은 자리에서 가장 가까운 거점. 반경 밖이면 null.
+     *
+     * 흐려진 거점(출진 중의 「갈 수 없는 곳」)은 가까워도 양보한다 — 고를 수 없는
+     * 것이 가깝다는 이유로 이길 자격은 없다. 고를 수 있는 것이 반경 안에 하나도
+     * 없을 때만 흐려진 것을 집어, 「왜 아무 일도 안 일어나지」를 없앤다.
+     */
+    const nearestCastle = (clientX: number, clientY: number): string | null => {
+      let pick: string | null = null;
+      let pickD = Infinity;
+      let dimPick: string | null = null;
+      let dimD = Infinity;
+      for (const node of stage.querySelectorAll<SVGGElement>('[data-castle-id]')) {
+        const r = node.getBoundingClientRect();
+        if (r.width === 0) continue; // 안 그려진 거점
+        const d = Math.hypot(clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2));
+        if (d > TOUCH_PICK_RADIUS) continue;
+        const id = node.getAttribute('data-castle-id');
+        if (!id) continue;
+        if (node.classList.contains('dim')) {
+          if (d < dimD) [dimD, dimPick] = [d, id];
+        } else if (d < pickD) {
+          [pickD, pick] = [d, id];
+        }
+      }
+      return pick ?? dimPick;
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Element | null;
       downId = target?.closest?.('[data-castle-id]')?.getAttribute('data-castle-id') ?? null;
+      /*
+       * 손가락은 넓다. 기호 하나를 정확히 맞혔는지가 아니라 「어디를 짚었는가」로
+       * 고른다. 마우스는 정확하므로 지금까지처럼 맞힌 것을 그대로 쓴다.
+       */
+      if (e.pointerType !== 'mouse') downId = nearestCastle(e.clientX, e.clientY) ?? downId;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) {
         dragging = true;
